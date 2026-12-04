@@ -15,12 +15,12 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     name: zoo/ci
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -33,23 +33,34 @@ jobs:
         python-version: '3.12'
     - run: python -m pip install cfn-lint==1.60.1
     - run: npm run check:config
+    - run: npm --prefix services/sources ci && npm --prefix services/ingestion ci && npm --prefix services/questions ci
     - run: npm test
-    - run: cfn-lint -t infra/template.yaml
+    - run: npm --prefix services/questions run build
+    - run: cfn-lint -r us-east-1 -t infra/*.yaml infra/ci/*.yaml
     - run: npm --prefix web ci
     - run: npm run test:web
     - run: npm run build:web
+    - run: node tools/smoke-web.mjs
+    - uses: aws-actions/setup-sam@f84ec7d548307efafe33230528756de3c5841a17
+      with:
+        use-installer: true
+    - name: Construir el paquete de microservicios
+      working-directory: infra
+      run: |
+        sam build --template-file template.yaml
+        tar -czf citatrama.tar.gz -C .aws-sam/build .
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: web-${{ github.sha }}
-        path: web/dist/
+        name: citatrama-${{ github.sha }}
+        path: infra/citatrama.tar.gz
         if-no-files-found: error
         retention-days: 7
-  deploy-backend:
-    name: Backend del ambiente
+  deploy:
+    name: CitaTrama en el ambiente
     needs: verify
     if: github.event_name != 'pull_request' && vars.ENABLE_AWS_DEPLOY == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -67,9 +78,13 @@ jobs:
       env:
         AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         AWS_REGION: ${{ vars.AWS_REGION }}
+        AWS_CFN_ROLE_ARN: ${{ vars.AWS_CFN_ROLE_ARN }}
+        AWS_ARTIFACT_BUCKET: ${{ vars.AWS_ARTIFACT_BUCKET }}
       run: |
         node tools/check-config.mjs "$GITHUB_REF_NAME"
         test -n "$AWS_DEPLOY_ROLE_ARN" && test -n "$AWS_REGION"
+        test -n "$AWS_CFN_ROLE_ARN" && test -n "$AWS_ARTIFACT_BUCKET"
+        test "$AWS_REGION" = us-east-1
         stage=$(node --input-type=module -e "import {stageForBranch} from './tools/check-config.mjs'; console.log(stageForBranch(process.env.GITHUB_REF_NAME))")
         echo "DEPLOY_STAGE=$stage" >> "$GITHUB_ENV"
     - uses: aws-actions/setup-sam@f84ec7d548307efafe33230528756de3c5841a17
@@ -79,13 +94,25 @@ jobs:
       with:
         role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         aws-region: ${{ vars.AWS_REGION }}
-    - name: Empaquetar y desplegar backend
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: citatrama-${{ github.sha }}
+        path: infra
+    - name: Desplegar el paquete verificado
       working-directory: infra
+      env:
+        AWS_CFN_ROLE_ARN: ${{ vars.AWS_CFN_ROLE_ARN }}
+        AWS_ARTIFACT_BUCKET: ${{ vars.AWS_ARTIFACT_BUCKET }}
       run: |
-        sam build --config-env "$DEPLOY_STAGE"
-        sam deploy --config-env "$DEPLOY_STAGE" --config-file ../../samconfig.toml --template-file .aws-sam/build/template.yaml --no-confirm-changeset --no-fail-on-empty-changeset
-    - name: Comprobar salud del backend
+        mkdir -p .aws-sam/build
+        tar -xzf citatrama.tar.gz -C .aws-sam/build
+        sam deploy --config-env "$DEPLOY_STAGE" --config-file "$PWD/samconfig.toml" --template-file .aws-sam/build/template.yaml --s3-bucket "$AWS_ARTIFACT_BUCKET" --s3-prefix packages --role-arn "$AWS_CFN_ROLE_ARN" --no-confirm-changeset --no-fail-on-empty-changeset
+    - name: Verificar el sitio, la identidad y la API en el dominio publicado
       run: |
         stack=$(node --input-type=module -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('infra/environments.json'))[process.env.DEPLOY_STAGE].stackName)")
-        api=$(aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Outputs[?OutputKey=='HealthUrl'].OutputValue | [0]" --output text)
-        curl --fail --silent --show-error "$api" | node --input-type=module -e "let text='';for await(const chunk of process.stdin)text+=chunk;const result=JSON.parse(text);if(result.status!=='ok'||result.stage!==process.env.DEPLOY_STAGE)process.exit(1);console.log('Backend verified')"
+        site=$(aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue | [0]" --output text)
+        for delay in 0 10 20 30 45 60; do
+          sleep "$delay"
+          if node tools/check-site.mjs "$DEPLOY_STAGE" "$site"; then exit 0; fi
+        done
+        exit 1

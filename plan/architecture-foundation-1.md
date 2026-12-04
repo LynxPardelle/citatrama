@@ -1,8 +1,8 @@
 ---
 goal: Primera consulta técnica privada con citas verificables
-version: '1.0'
+version: '1.1'
 date_created: '2026-11-19'
-last_updated: '2026-11-19'
+last_updated: '2026-12-03'
 owner: ZooBeriah Systems
 status: 'In progress'
 tags: [architecture, feature, serverless, rag]
@@ -10,7 +10,9 @@ tags: [architecture, feature, serverless, rag]
 
 # Introduction
 
-La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura de citas. Las siguientes fases construyen la ingesta y consulta de una revisión publicada, verifican aislamiento y fijan el costo por consulta antes del piloto.
+CitaTrama se entrega como microservicios en AWS. El frontend Angular se renderiza por solicitud en una Lambda con hidratación, CloudFront firma el acceso al origen y la API enruta a servicios con funciones e identidades de ejecución separadas. Dominio de producción: `citatrama.lynxpardelle.com`. La [decisión de arquitectura](../docs/architecture/adr/0002-microservicios-y-angular-ssr.md) fija los límites y contratos.
+
+Los servicios de fuentes, ingesta y consultas implementan el recorrido de una revisión publicada. Las filas indican la evidencia local disponible. El ensayo de infraestructura desplegada y la decisión comercial del comprador tienen criterios independientes.
 
 ## 1. Requirements & Constraints
 
@@ -41,9 +43,9 @@ La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura
 
 | Tarea | Entrega | Completada | Fecha |
 | --- | --- | --- | --- |
-| TASK-004 | Agregar a `infra/template.yaml` autorizador y rutas de fuentes en `services/sources/`. Crear registros y URLs de carga limitadas a clave y tamaño desde la organización verificada. | Pendiente | |
-| TASK-005 | Agregar SQS, DLQ y worker en `services/ingestion/`. Extraer texto y Markdown por versión S3, validar tamaños y checksum, y producir fragmentos con localizadores e índice inmutable. Usar idempotencia, concesión con vencimiento y respuestas parciales de lote. | Pendiente | |
-| TASK-006 | Implementar publicación condicional de manifiestos listos en `services/sources/publish.mjs` y UI de carga/estado en `web/src/app/features/sources/`. Probar duplicados, carga fuera de base, evento de otra organización y publicaciones concurrentes. | Pendiente | |
+| TASK-004 | Agregar a `infra/template.yaml` autorizador y rutas de fuentes en `services/sources/`. Crear registros y URLs de carga limitadas a clave y tamaño desde la organización verificada. | Sí, verificado localmente | 2026-12-03 |
+| TASK-005 | Agregar SQS, DLQ y worker en `services/ingestion/`. Extraer texto y Markdown por versión S3, validar tamaños y checksum, y producir fragmentos con localizadores e índice inmutable. Usar idempotencia, concesión con vencimiento y respuestas parciales de lote. | Sí, verificado localmente | 2026-12-03 |
+| TASK-006 | Implementar publicación condicional de manifiestos listos en `services/sources/publish.mjs` y UI de carga/estado en `web/src/app/features/knowledge/`. Probar duplicados, carga fuera de base, evento de otra organización y publicaciones concurrentes. | Sí, verificado localmente | 2026-12-03 |
 
 ### Implementation Phase 3
 
@@ -51,8 +53,8 @@ La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura
 
 | Tarea | Entrega | Completada | Fecha |
 | --- | --- | --- | --- |
-| TASK-007 | Implementar índice léxico acotado en `services/retrieval/` con límite inicial de 200 documentos y 10 MiB de texto. Obtener el puntero publicado con lectura consistente, aplicar permisos y recuperar hasta ocho fragmentos. | Pendiente | |
-| TASK-008 | Implementar ruta de cita en `services/citations/` y UI de fragmentos en `web/src/app/features/questions/`. Derivar enlaces desde metadatos autorizados de la misma revisión y probar fuente revocada entre consulta y apertura. | Pendiente | |
+| TASK-007 | Implementar índice léxico acotado en `services/retrieval/` con límite inicial de 200 documentos y 10 MiB de texto. Obtener el puntero publicado con lectura consistente, aplicar permisos y recuperar hasta ocho fragmentos. | Sí, verificado localmente | 2026-12-03 |
+| TASK-008 | Implementar ruta de cita en `services/citations/` y UI de fragmentos en `web/src/app/features/knowledge/`. Derivar enlaces desde metadatos autorizados de la misma revisión y probar fuente revocada entre consulta y apertura. | Sí, verificado localmente | 2026-12-03 |
 
 ### Implementation Phase 4
 
@@ -60,9 +62,9 @@ La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura
 
 | Tarea | Entrega | Completada | Fecha |
 | --- | --- | --- | --- |
-| TASK-009 | Crear `services/usage/` para reserva idempotente, presupuesto diario UTC, reconciliación de tokens y resultado persistido. Probar solicitudes concurrentes sobre la última cuota y un timeout con consumo incierto. | Pendiente | |
-| TASK-010 | Crear adaptador de modelo en `services/generation/` con precio/versionado explícitos y máximos de entrada/salida. Recuperar antes de generar, tratar contexto como datos y validar cada afirmación con el dominio. Limitar IAM al modelo elegido. | Pendiente | |
-| TASK-011 | Crear `services/evaluation/` con al menos 30 preguntas sintéticas etiquetadas, incluidos ausencia de respuesta, fuente retirada, fuente ajena e instrucciones hostiles en documentos. Medir recuperación, respaldo semántico de cada afirmación y costo. Bloquear el piloto si aparece una respuesta ajena o una instrucción documental ejecutada. | Pendiente | |
+| TASK-009 | Crear `services/usage/` para reserva idempotente, presupuesto diario UTC, reconciliación de tokens y resultado persistido. Probar solicitudes concurrentes sobre la última cuota y un timeout con consumo incierto. | Sí, verificado localmente | 2026-12-03 |
+| TASK-010 | Crear adaptador de modelo en `services/generation/` con precio/versionado explícitos y máximos de entrada/salida. Recuperar antes de generar, tratar contexto como datos y validar cada afirmación con el dominio. Limitar IAM al modelo elegido. | Adaptador y límites verificados localmente; falta medir inferencia real | 2026-12-03 |
+| TASK-011 | Crear `services/evaluation/` con al menos 30 preguntas sintéticas etiquetadas, incluidos ausencia de respuesta, fuente retirada, fuente ajena e instrucciones hostiles en documentos. Medir recuperación, respaldo semántico de cada afirmación y costo. Bloquear el piloto si aparece una respuesta ajena o una instrucción documental ejecutada. | 30 casos evaluados en modo extractivo; falta evaluación con el modelo elegido | 2026-12-03 |
 
 ### Implementation Phase 5
 
@@ -70,8 +72,17 @@ La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura
 
 | Tarea | Entrega | Completada | Fecha |
 | --- | --- | --- | --- |
-| TASK-012 | Preparar un ambiente de prueba aislado, usuarios de dos organizaciones y corpus sintéticos. Ensayar restauración del manifiesto, replay de DLQ, retiro de fuente y límites de consumo. | Pendiente | |
+| TASK-012 | Preparar un ambiente de prueba aislado, usuarios de dos organizaciones y corpus sintéticos. Ensayar restauración del manifiesto, replay de DLQ, retiro de fuente y límites de consumo. | Recorrido sintético local y ensayo de testing preparados; pendiente ejecución desplegada | 2026-12-03 |
 | TASK-013 | Incorporar una familia de manuales de un equipo que autorice el piloto. Registrar tiempo de búsqueda, consultas con respaldo verificable, abstenciones, errores detectados y costo por consulta. Obtener una decisión del comprador sobre renovación con precio explícito. | Pendiente | |
+
+### Entrega de la aplicación web
+
+| Tarea | Criterio | Evidencia |
+| --- | --- | --- |
+| WEB-001 | Renderizar Angular en una Lambda, hidratar el HTML y servir el JavaScript del mismo build. | Build y smoke de handler local aprobados. |
+| WEB-002 | Aislar ambientes, servir la aplicación por CloudFront con OAC, DNS y TLS en el subdominio del ambiente. | Plantillas y build SAM verificados. La aceptación pública utiliza `tools/check-site.mjs` en el ambiente desplegado. |
+
+Evidencia: [verificación](../docs/VERIFICACION.md), [ensayo de dos organizaciones](../docs/ENSAYO-TESTING.md), [cuotas y conciliación](../services/usage/README.md).
 
 ## 3. Alternatives
 
@@ -91,7 +102,7 @@ La base incorpora Angular, salud HTTP, almacenamiento privado y validación pura
 - **FILE-001** `infra/template.yaml`, `infra/environments.json` y `infra/samconfig.toml`.
 - **FILE-002** `services/domain/`, `services/sources/`, `services/ingestion/`, `services/retrieval/` y `services/citations/`.
 - **FILE-003** `services/usage/`, `services/generation/` y `services/evaluation/`.
-- **FILE-004** `web/src/app/features/sources/` y `web/src/app/features/questions/`.
+- **FILE-004** `web/src/app/features/knowledge/` y `web/src/app/features/knowledge/`.
 
 ## 6. Testing
 

@@ -1,20 +1,23 @@
 {
   "development": {
+    "host": "citatrama-dev.lynxpardelle.com",
     "branch": "development",
     "stage": "development",
     "samConfigEnv": "development",
-    "stackName": "asistente-tecnico-con-fuentes-development"
+    "stackName": "citatrama-development"
   },
   "testing": {
+    "host": "citatrama-test.lynxpardelle.com",
     "branch": "testing",
     "stage": "testing",
     "samConfigEnv": "testing",
-    "stackName": "asistente-tecnico-con-fuentes-testing"
+    "stackName": "citatrama-testing"
   },
   "production": {
+    "host": "citatrama.lynxpardelle.com",
     "branch": "main",
     "stage": "production",
     "samConfigEnv": "production",
-    "stackName": "asistente-tecnico-con-fuentes-production"
+    "stackName": "citatrama-production"
   }
 }

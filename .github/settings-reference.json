@@ -1,5 +1,5 @@
 {
-  "repository": "LynxPardelle/asistente-tecnico-con-fuentes",
+  "repository": "LynxPardelle/citatrama",
   "defaultBranch": "main",
   "environments": {
     "development": "development",
@@ -31,7 +31,7 @@
       "name": "ZooBeriah - promocion por metadatos",
       "target": "actions",
       "source_type": "Repository",
-      "source": "LynxPardelle/asistente-tecnico-con-fuentes",
+      "source": "LynxPardelle/citatrama",
       "enforcement": "active",
       "conditions": {
         "workflow_path": {
@@ -56,10 +56,10 @@
       "updated_at": "2026-11-19T13:12:43.705-06:00",
       "_links": {
         "self": {
-          "href": "https://api.github.com/repos/LynxPardelle/asistente-tecnico-con-fuentes/actions/policies/16287"
+          "href": "https://api.github.com/repos/LynxPardelle/citatrama/actions/policies/16287"
         },
         "html": {
-          "href": "https://github.com/LynxPardelle/asistente-tecnico-con-fuentes/settings/actions/rules/16287"
+          "href": "https://github.com/LynxPardelle/citatrama/settings/actions/rules/16287"
         }
       }
     },
@@ -68,7 +68,7 @@
       "name": "ZooBeriah - eventos de CI y entrega",
       "target": "actions",
       "source_type": "Repository",
-      "source": "LynxPardelle/asistente-tecnico-con-fuentes",
+      "source": "LynxPardelle/citatrama",
       "enforcement": "active",
       "conditions": {
         "workflow_path": {
@@ -95,10 +95,10 @@
       "updated_at": "2026-11-19T13:13:54.308-06:00",
       "_links": {
         "self": {
-          "href": "https://api.github.com/repos/LynxPardelle/asistente-tecnico-con-fuentes/actions/policies/16292"
+          "href": "https://api.github.com/repos/LynxPardelle/citatrama/actions/policies/16292"
         },
         "html": {
-          "href": "https://github.com/LynxPardelle/asistente-tecnico-con-fuentes/settings/actions/rules/16292"
+          "href": "https://github.com/LynxPardelle/citatrama/settings/actions/rules/16292"
         }
       }
     }

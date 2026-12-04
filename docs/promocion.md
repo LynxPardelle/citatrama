@@ -2,9 +2,9 @@
 
 | Ambiente GitHub | Rama exacta | Stack |
 | --- | --- | --- |
-| development | development | asistente-tecnico-con-fuentes-development |
-| testing | testing | asistente-tecnico-con-fuentes-testing |
-| production | main | asistente-tecnico-con-fuentes-production |
+| development | development | citatrama-development |
+| testing | testing | citatrama-testing |
+| production | main | citatrama-production |
 
 El cambio entra en development. Se promueve por PR development → testing → main usando merge commits. Testing y main requieren zoo/ci y zoo/promotion/testing o zoo/promotion/production. Los tres carriles bloquean borrado y force push; no hay bypass configurado.
 
@@ -12,11 +12,19 @@ El control de origen usa pull_request_target de metadatos exclusivamente, sin ch
 
 Se conserva el modelo de cero aprobaciones obligatorias de la primera ronda para que un propietario individual pueda promover. Estas reglas exigen PR, origen y pruebas; no acreditan revisión humana independiente. El administrador puede modificar las reglas. development admite integración directa y PR desde feature.
 
-## Conexión AWS pendiente
+## Entrega de CitaTrama en AWS
 
-El deploy está desactivado por defecto: sólo se habilita con ENABLE_AWS_DEPLOY=true como variable de repositorio después de configurar y probar los ambientes. AWS_DEPLOY_ROLE_ARN y AWS_REGION son variables de cada GitHub Environment; no se almacenan claves AWS de larga duración. El rol debe aceptar OIDC aud=sts.amazonaws.com y sub=repo:LynxPardelle/asistente-tecnico-con-fuentes:environment:<ambiente>, limitado a su stack y recursos.
+El deploy está desactivado por defecto: sólo se habilita con ENABLE_AWS_DEPLOY=true como variable de repositorio después de configurar y probar los ambientes. AWS_DEPLOY_ROLE_ARN, AWS_CFN_ROLE_ARN, AWS_ARTIFACT_BUCKET y AWS_REGION son variables de cada GitHub Environment; no se almacenan claves AWS de larga duración. El rol debe aceptar OIDC aud=sts.amazonaws.com y sub=repo:LynxPardelle@74871143/citatrama@1464552666:environment:<ambiente>, limitado a su stack y recursos.
 
-El job de despliegue depende de CI, comprueba la rama y sólo despliega el backend. Comprueba el output HealthUrl y el ambiente devuelto. El artefacto Angular se guarda en Actions; su alojamiento web se completa en la siguiente fase. No se han provisionado cuentas, roles, dominios ni certificados.
+CI construye Angular SSR, el servicio de consultas y el paquete SAM completo. El job de despliegue descarga el artefacto de ese mismo SHA, comprueba la rama y el ambiente y aplica el stack en us-east-1. El smoke público verifica el HTML, un bundle JavaScript, salud, configuración Cognito y la exigencia de identidad en una ruta privada. Los certificados ACM se validan en la zona pública de lynxpardelle.com mediante DNS. El modelo de pago permanece sin configurar al crear un ambiente.
+
+| Ambiente | Sitio configurado |
+| --- | --- |
+| development | citatrama-dev.lynxpardelle.com |
+| testing | citatrama-test.lynxpardelle.com |
+| production | citatrama.lynxpardelle.com |
+
+El [bootstrap de entrega](../infra/ci/README.md) define la confianza OIDC, los permisos sobre los artefactos y la separación entre rol de CI y rol de ejecución de CloudFormation.
 
 ## Verificación y reversión
 
