@@ -1,20 +1,21 @@
 flowchart LR
-    User["Usuario autorizado"] --> Web["Angular 22<br/>NgRx SignalStore"]
-    Web -->|"Actual GET /api/health"| Api["HTTP API"]
-    Api --> Health["Lambda de salud"]
-    Health --> Logs["CloudWatch<br/>14 días"]
-
-    Web -. "Fase 2 identidad y carga" .-> Auth["OIDC y autorización<br/>organización y base"]
-    Auth -.-> Sources[("S3 privado y versionado")]
-    Sources -. "Evento futuro de original" .-> Queue["SQS ingesta"]
-    Queue -.-> Worker["Lambda de extracción<br/>idempotencia por versión"]
-    Queue -. "Tras 5 intentos" .-> DLQ["DLQ"]
-    Worker -. "Fragmentos e índice inmutables" .-> Sources
-    Worker -. "Estado y revisión" .-> Table[("DynamoDB bajo demanda")]
-
-    Web -. "Fase 3 consulta" .-> Answer["Lambda de consulta"]
-    Answer -. "Permisos revisión y reserva" .-> Table
-    Answer -. "Recuperación acotada" .-> Sources
-    Answer -. "Fase 4 contexto como datos" .-> Model["Modelo por solicitud"]
-    Model -. "Afirmaciones y citas" .-> Validator["Dominio puro<br/>procedencia y abstención"]
-    Validator -. "Respuesta validada" .-> Web
+    Browser["Navegador"] --> DNS["Route 53 + TLS"]
+    DNS --> CDN["CloudFront"]
+    CDN -->|"GET, OAC SigV4"| Web["Lambda Angular SSR"]
+    CDN -->|"/api/* sin caché"| Api["HTTP API"]
+    Browser <-->|"OAuth, código + PKCE"| IdP["Cognito"]
+    Api -->|"JWT"| Sources["Servicio de fuentes y publicación"]
+    Api -->|"JWT"| Queries["Servicio de consultas y citas"]
+    Api --> Public["Salud / configuración pública"]
+    Sources -->|"Membresías, estados y puntero"| DB[("DynamoDB")]
+    Browser -->|"POST firmado, clave y tamaño limitados"| Store[("S3 privado versionado")]
+    Store -->|"Original creado"| EB["EventBridge"]
+    EB --> Queue["SQS"]
+    Queue --> Worker["Servicio de ingesta Lambda"]
+    Queue -.-> DLQ["Cola de fallos"]
+    Worker --> Store
+    Worker --> DB
+    Sources -->|"Publica manifiesto"| Store
+    Queries -->|"Permisos, revisión, cuota"| DB
+    Queries -->|"Manifiesto y evidencia"| Store
+    Queries -.->|"Modelo configurado y presupuesto reservado"| LLM["Amazon Bedrock"]

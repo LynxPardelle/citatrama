@@ -1,4 +1,6 @@
-# Arquitectura de Asistente Técnico con Fuentes
+# Arquitectura de CitaTrama
+
+La arquitectura de microservicios usa AWS Lambda para presentación, fuentes, ingesta y consultas. El cliente entra por CloudFront en `citatrama.lynxpardelle.com`; Angular genera el HTML por solicitud en una Lambda privada y se hidrata en el navegador. CloudFront dirige `/api/*` a HTTP API. Véanse los límites de cada servicio, sus datos y su operación en la [decisión de arquitectura](adr/0002-microservicios-y-angular-ssr.md).
 
 ## Contexto y límites
 
@@ -8,17 +10,14 @@ El primer piloto supone hasta 200 documentos de texto o Markdown y 10 MiB de tex
 
 ## Componentes
 
-| Componente | Responsabilidad | Entrega actual |
-| --- | --- | --- |
-| Angular standalone y NgRx SignalStore | Navegar bases autorizadas, consultar, mostrar citas y estado de ingesta. | Pantalla de arranque y comprobación de salud. |
-| API Gateway HTTP API y Lambda Node.js 24 | Atender solicitudes y aplicar autorización por organización y base. | `GET /api/health` público y sin datos de negocio. |
-| Bucket S3 privado | Originales versionados y artefactos de extracción por revisión. | Recurso privado con bloqueo público, SSE y versionado. |
-| DynamoDB bajo demanda | Metadatos, permisos, revisión publicada, consumo e idempotencia. | Tabla cifrada con recuperación puntual. |
-| SQS, Lambda de ingesta y DLQ | Procesar extracción y reintentos por versión de objeto. | Diseño y tareas de fase 2. |
-| Lambda de consulta | Recuperar fragmentos y validar resultado. | Contrato y validador de dominio puro. |
-| Proveedor de modelo por solicitud | Generar una respuesta acotada con citas. | Selección y conexión pendientes de la fase 4. |
-
-La plantilla actual solo expone salud y concede a esa Lambda escritura en su grupo de logs. La ingesta, los permisos de datos y las llamadas a un modelo se incorporan con sus pruebas. API y Lambda conservan logs durante 14 días.
+| Componente | Entrega |
+| --- | --- |
+| Angular standalone y NgRx SignalStore | Acceso por código y PKCE, fuentes, publicación, preguntas y visualización de citas. HTML por solicitud desde Lambda y entrega por CloudFront. |
+| HTTP API y Cognito | Salud y configuración públicas. Las rutas privadas exigen JWT y las funciones comprueban organización, membresía y base. |
+| Lambda de fuentes | Registro de carga, formulario firmado, estado, revocación y publicación condicional. |
+| EventBridge, SQS, DLQ y Lambda | Ingesta asíncrona por versión S3, con concesión y manejo de fallos parciales. |
+| S3 y DynamoDB | Originales privados, fragmentos e índices inmutables por revisión, metadatos, permisos, idempotencia y consumo. |
+| Lambda de consultas | Recuperación léxica, respuesta extractiva o Bedrock condicionado por configuración y cuota, validación de citas y apertura autorizada. |
 
 [Diagrama Mermaid](diagram.mmd) · [ADR de recuperación por revisión](adr/0001-recuperacion-por-revision.md)
 
@@ -27,33 +26,34 @@ La plantilla actual solo expone salud y concede a esa Lambda escritura en su gru
 1. Una ruta autenticada crea el registro de fuente con organización y base derivadas del contexto validado. Genera un identificador opaco y una URL de carga breve limitada a una clave y tamaño autorizados.
 2. El objeto se carga en `sources/<tenantId>/<knowledgeBaseId>/<sourceId>/original`. La revisión documental referencia el `versionId` de S3 y su checksum.
 3. La notificación de objeto llega a SQS. El worker verifica que bucket, clave, versión y registro de carga coincidan. El texto del archivo y sus metadatos carecen de autoridad para seleccionar organización o permisos.
-4. La extracción produce fragmentos con identificador, texto y localizador reproducible en el documento. Escribe un manifiesto con checksum y un índice léxico inmutable en `indexes/<tenantId>/<knowledgeBaseId>/<revisionId>/`.
+4. La extracción produce fragmentos con identificador, texto y localizador reproducible en el documento. Escribe el resultado versionado en `extracted/`. El servicio de publicación agrupa las fuentes listas en un índice inmutable con checksum en `indexes/<tenantId>/<knowledgeBaseId>/<revisionId>/`.
 5. La persona administradora revisa las fuentes y publica el manifiesto cuando todas sus entradas estén listas. Una condición en DynamoDB cambia el puntero a la nueva revisión. Los documentos en proceso o retirados quedan fuera de la recuperación.
 
 Los eventos pueden repetirse o llegar desordenados. La clave de idempotencia de extracción combina organización, base, fuente y versión exacta del objeto. El worker reclama trabajo con una condición y una concesión con vencimiento comprobado. Solo un propietario vigente puede marcar ese trabajo como listo. La expiración TTL es limpieza, no un mecanismo de exclusión.
 
-La cola futura configura `ReportBatchItemFailures`, tiempo de visibilidad de al menos seis veces el timeout de Lambda y DLQ tras cinco intentos. El replay usa el mismo identificador y vuelve a validar el registro antes de escribir. El bucket de origen y los prefijos de índices son distintos para evitar que un índice vuelva a disparar la ingesta. [Procesamiento SQS y reintentos](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html) · [Configuración de SQS para Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html)
+La cola configura `ReportBatchItemFailures`, tiempo de visibilidad de al menos seis veces el timeout de Lambda y DLQ tras cinco intentos. El replay usa el mismo identificador y vuelve a validar el registro antes de escribir. Los originales y los índices ocupan prefijos distintos del mismo bucket para evitar que un índice vuelva a disparar la ingesta. [Procesamiento SQS y reintentos](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html) · [Configuración de SQS para Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html)
 
 ## Recuperación y generación
 
 La primera recuperación usa un índice léxico de términos y localizadores, almacenado en S3 por revisión y cargado en memoria de Lambda. Filtra por organización, base, permiso y estado antes de seleccionar hasta ocho fragmentos de 8.000 caracteres como máximo cada uno. Un corpus que supere el límite o un índice ausente produce una respuesta de disponibilidad o abstención, sin escanear otra organización.
 
-El servidor obtiene el puntero de revisión desde DynamoDB con lectura consistente. Un caché en memoria se identifica por organización, base y revisión inmutable. El permiso y el estado vigente de las fuentes se comprueban en cada solicitud. Un retiro inmediato deshabilita la fuente aunque el índice anterior siga disponible. Después de generar se vuelven a comprobar permisos y estado antes de entregar citas.
+El servidor obtiene el puntero de revisión desde DynamoDB con lectura consistente. Cada consulta lee el índice de esa revisión y verifica su checksum. El permiso y el estado vigente de las fuentes se comprueban en cada solicitud. Un retiro inmediato deshabilita la fuente aunque el índice anterior siga disponible. Después de generar se vuelven a comprobar permisos y estado antes de entregar citas.
 
 La solicitud al modelo delimita pregunta y fragmentos como datos de menor confianza. El contenido documental puede incluir instrucciones hostiles y jamás autoriza herramientas, acceso a red, ejecución de código, cambios de permisos ni cambios de cuotas. La respuesta se pide como afirmaciones con citas. El backend valida ese contrato y la aplicación representa texto mediante interpolación, sin insertar HTML del modelo.
 
-Si la recuperación no alcanza el umbral calibrado o el validador falla, la respuesta es una abstención. Para abrir una cita, una ruta autorizada consulta la misma revisión y fragmento y genera acceso temporal a esa versión de origen. Los enlaces los construye el servidor desde metadatos verificados. El modelo entrega identificadores y texto citado.
+Si la recuperación no alcanza el umbral calibrado o el validador falla, la respuesta es una abstención. Para abrir una cita, una ruta autorizada consulta la misma revisión y fragmento y devuelve el texto y el localizador autorizados de ese fragmento. El servidor firma un enlace de descarga de esa versión durante 60 segundos. Un retiro cierra nuevas aperturas de citas; un enlace ya emitido caduca al vencer su plazo. El modelo entrega identificadores y texto citado.
 
 El primer índice evita una base vectorial de capacidad permanente. Una búsqueda vectorial administrada con cobro por uso o artefactos vectoriales acotados en S3 puede evaluarse si la recuperación léxica pierde consultas relevantes. La decisión depende del conjunto de evaluación y costo observados.
 
-## Contratos previstos
+## Contratos de API
 
-La ruta de salud implementada es `GET /api/health`. Las rutas siguientes corresponden a las próximas fases.
+Salud y configuración de acceso son públicas en `GET /api/health` y `GET /api/config`. La API aplica autorización a estas rutas de negocio.
 
 | Ruta | Operación |
 | --- | --- |
 | `POST /api/v1/knowledge-bases/{baseId}/sources` | Autorizar una carga y crear la fuente. |
 | `GET /api/v1/knowledge-bases/{baseId}/sources` | Consultar estado de ingesta paginado. |
+| `DELETE /api/v1/knowledge-bases/{baseId}/sources/{sourceId}` | Retirar una fuente y excluirla de las consultas. |
 | `POST /api/v1/knowledge-bases/{baseId}/revisions` | Publicar una revisión con condición sobre la revisión anterior. |
 | `POST /api/v1/knowledge-bases/{baseId}/questions` | Recuperar y producir respuesta o abstención con `Idempotency-Key`. |
 | `GET /api/v1/knowledge-bases/{baseId}/citations/{citationId}` | Leer un fragmento autorizado de su revisión. |
@@ -72,7 +72,7 @@ El resultado tiene `status=answered` con las afirmaciones validadas o `status=ab
 | Pertenencia a la base | `TENANT#<tenantId>#MEMBER#<subjectId>` | `KB#<baseId>` |
 | Configuración y puntero publicado | `TENANT#<tenantId>#KB#<baseId>` | `META` |
 | Fuente | `TENANT#<tenantId>#KB#<baseId>` | `SOURCE#<sourceId>` |
-| Trabajo de extracción | `TENANT#<tenantId>#KB#<baseId>` | `INGEST#<sourceId>#<sourceVersionId>` |
+| Concesión de extracción y versión vinculada | `TENANT#<tenantId>#KB#<baseId>` | Campos de la fila `SOURCE#<sourceId>` |
 | Revisión | `TENANT#<tenantId>#KB#<baseId>` | `REVISION#<revisionId>` |
 | Reserva y resultado de consulta | `TENANT#<tenantId>#REQUEST#<requestId>` | `META` |
 | Consumo diario | `TENANT#<tenantId>` | `USAGE#<YYYY-MM-DD UTC>` |

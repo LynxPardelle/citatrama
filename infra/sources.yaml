@@ -1,0 +1,242 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Registro de fuentes, publicación e ingesta privada por ambiente
+Parameters:
+  ApiId:
+    Type: String
+  TableName:
+    Type: String
+  BucketName:
+    Type: String
+  JwtIssuer:
+    Type: String
+  JwtAudience:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref TableName
+        BUCKET_NAME: !Ref BucketName
+
+Resources:
+  JwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref ApiId
+      Name: VerifiedAccessToken
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Issuer: !Ref JwtIssuer
+        Audience: [!Ref JwtAudience]
+
+  SourcesLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+  SourcesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ManageSources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt SourcesLog.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:ConditionCheckItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}'
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/sources/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/indexes/*'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/extracted/*'
+  SourcesFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: ../services/sources/
+      Handler: index.handler
+      Timeout: 28
+      MemorySize: 512
+      LoggingConfig: {LogGroup: !Ref SourcesLog}
+      Role: !GetAtt SourcesRole.Arn
+  SourcesIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt SourcesFunction.Arn
+      PayloadFormatVersion: '2.0'
+  CreateSourceRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiId
+      AuthorizationType: JWT
+      AuthorizationScopes: [openid]
+      AuthorizerId: !Ref JwtAuthorizer
+      RouteKey: 'POST /api/v1/knowledge-bases/{baseId}/sources'
+      Target: !Sub 'integrations/${SourcesIntegration}'
+  ListSourcesRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiId
+      AuthorizationType: JWT
+      AuthorizationScopes: [openid]
+      AuthorizerId: !Ref JwtAuthorizer
+      RouteKey: 'GET /api/v1/knowledge-bases/{baseId}/sources'
+      Target: !Sub 'integrations/${SourcesIntegration}'
+  PublishRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiId
+      AuthorizationType: JWT
+      AuthorizationScopes: [openid]
+      AuthorizerId: !Ref JwtAuthorizer
+      RouteKey: 'POST /api/v1/knowledge-bases/{baseId}/revisions'
+      Target: !Sub 'integrations/${SourcesIntegration}'
+  RevokeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ApiId
+      AuthorizationType: JWT
+      AuthorizationScopes: [openid]
+      AuthorizerId: !Ref JwtAuthorizer
+      RouteKey: 'DELETE /api/v1/knowledge-bases/{baseId}/sources/{sourceId}'
+      Target: !Sub 'integrations/${SourcesIntegration}'
+  SourcesPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SourcesFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*/api/v1/knowledge-bases/*/sources'
+  PublishPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SourcesFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/POST/api/v1/knowledge-bases/*/revisions'
+  RevokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SourcesFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/DELETE/api/v1/knowledge-bases/*/sources/*'
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  IngestionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 210
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 5
+  ObjectCreatedRule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket:
+            name: [!Ref BucketName]
+          object:
+            key:
+              - prefix: sources/
+      Targets:
+        - Id: IngestionQueue
+          Arn: !GetAtt IngestionQueue.Arn
+  IngestionQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref IngestionQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt IngestionQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt ObjectCreatedRule.Arn
+  WorkerLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProcessSources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt WorkerLog.Arn
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+                Resource: !GetAtt IngestionQueue.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}'
+              - Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/sources/*'
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/extracted/*'
+  IngestionFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      Handler: index.handler
+      CodeUri: ../services/ingestion/
+      LoggingConfig: {LogGroup: !Ref WorkerLog}
+      Timeout: 30
+      MemorySize: 256
+      Role: !GetAtt WorkerRole.Arn
+      Events:
+        Documents:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt IngestionQueue.Arn
+            BatchSize: 2
+            FunctionResponseTypes: [ReportBatchItemFailures]
+
+Outputs:
+  AuthorizerId:
+    Value: !Ref JwtAuthorizer

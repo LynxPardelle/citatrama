@@ -1,4 +1,4 @@
-process.env.PRODUCT_SLUG ??= 'asistente-tecnico-con-fuentes';
+process.env.PRODUCT_SLUG ??= 'citatrama';
 import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {handler} from './health/index.mjs';

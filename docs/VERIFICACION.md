@@ -1,4 +1,12 @@
-# Verificación de la base
+# Verificación de CitaTrama
+
+## Entrega del 3 de diciembre de 2026
+
+En Node.js 24 se comprobó el recorrido sintético entre dos organizaciones, desde carga hasta retiro, con los handlers reales y adaptadores de prueba. El validador estructural, los límites de consulta y los reintentos tienen pruebas separadas. El conjunto extractivo recuperó la fuente esperada en 24 de 24 preguntas respondibles y se abstuvo en las otras 6 de 30. El ensayo usó cero inferencias.
+
+El build Angular, las pruebas del navegador y el smoke del paquete SSR acreditan HTML hidratable, JavaScript y callback. El flujo visual se ensayó con identidad y API simuladas en Chrome a 1440 y 360 px. El ensayo transaccional con DynamoDB Local confirmó una sola reserva concurrente, la conciliación única y el rechazo al retirar la membresía. Las cuatro plantillas de aplicación y el bootstrap de CI pasaron cfn-lint 1.60.1 y SAM construyó las funciones y stacks anidados. Los nombres DNS figuran en los contratos de ambiente. La prueba contra Cognito, S3, colas y dominio desplegados se registra por separado.
+
+## Base original del 19 de noviembre de 2026
 
 Fecha: 2026-11-19.
 
