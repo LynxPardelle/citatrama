@@ -51,7 +51,7 @@ test('una colisión de usuario nunca admite cambiar su contraseña, perfil ni pe
   assert.equal(touched, 0);
 });
 test('PKCE completa formulario, verifica state y canjea el código en Chromium sin red externa', async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.CITATRAMA_TEST_BROWSER === 'chrome' ? { channel: 'chrome' } : {});
   const ctx = await browser.newContext();
   const origin = 'https://citatrama-testing-123456789012.auth.us-east-1.amazoncognito.com';
   const cfg = { loginOrigin: origin, clientId: 'synthetic', issuer: 'https://issuer.invalid' };

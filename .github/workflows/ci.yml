@@ -38,9 +38,8 @@ jobs:
     - name: Verificar el aprovisionamiento de identidades sintéticas sin AWS
       working-directory: tools/pilot-identity
       run: |
-        npm ci
-        npx --no-install playwright install --with-deps chromium
-        node --test *.test.mjs
+        npm ci --no-audit
+        CITATRAMA_TEST_BROWSER=chrome node --test *.test.mjs
     - run: npm --prefix services/questions run build
     - run: cfn-lint -r us-east-1 -t infra/*.yaml infra/ci/*.yaml
     - run: npm --prefix web ci
