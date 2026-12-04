@@ -2,11 +2,12 @@
 
 Respuestas de soporte con la cita exacta del manual. Un administrador sube texto o Markdown y publica una revisión. El equipo consulta la base autorizada y abre el fragmento que respalda la respuesta.
 
-Angular se renderiza en Lambda detrás de CloudFront. La API usa Cognito y microservicios para registrar fuentes, procesar originales versionados y consultar una revisión. El modo extractivo cita los manuales directamente. El modo generativo requiere habilitar un modelo de Bedrock y fijar su precio, límites de tokens y presupuesto por organización. Dominio de producción configurado: `citatrama.lynxpardelle.com`.
+La [beta de CitaTrama](https://citatrama.lynxpardelle.com) está disponible por invitación. Con tu cuenta y el identificador de tu base puedes seguir el [recorrido con un manual de muestra](docs/BETA.md).
+
+Angular se renderiza en Lambda detrás de CloudFront. La API usa Cognito y microservicios para registrar fuentes, procesar originales versionados y consultar una revisión. La beta usa el modo extractivo y cita los manuales directamente. El modo generativo requiere habilitar un modelo de Bedrock y fijar su precio, límites de tokens y presupuesto por organización.
 
 ## Documentación
 
-- [Primer recorrido de la beta con un manual sintético](docs/BETA.md)
 - [Producto y piloto](docs/PRODUCTO.md)
 - [Arquitectura, contratos y datos](docs/architecture/ARCHITECTURE.md)
 - [Decisiones de infraestructura y recuperación](docs/architecture/adr/0001-recuperacion-por-revision.md)

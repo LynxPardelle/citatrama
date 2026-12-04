@@ -1,6 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -96,6 +99,67 @@ export function ownMove(tasks, previous, handle, ctx) {
   if (match[0]?.TaskHandle)
     verify(match[0].TaskHandle === handle, 'Otro movimiento usa las colas.');
   return match[0];
+}
+// COMPLETED puede aparecer antes del contador aproximado de SQS. Nunca inferir una cantidad de cero o null.
+export async function readMoveCount(task, read, pause = sleep, retries = 6) {
+  for (let i = 0; i <= retries; i++) {
+    const n = task?.ApproximateNumberOfMessagesMoved;
+    verify(n == null || n === 0 || n === 1, 'Otro mensaje se movió durante el ensayo.');
+    if (n === 1) return 1;
+    if (i < retries) {
+      await pause(5000);
+      task = await read();
+    }
+  }
+  return null;
+}
+async function verifyArtifact(ctx, ready, content) {
+  const hash = ready.artifactSha256?.S;
+  const expectedPrefix = ctx.key.replace(/^sources\//, 'extracted/').replace(/original$/, '');
+  const versionHash = createHash('sha256').update(ctx.version).digest('hex');
+  const expectedKey = expectedPrefix + versionHash + '/' + hash + '.json';
+  verify(ready.artifactKey?.S === expectedKey, 'Clave de artefacto de otra versión.');
+  const dir = await mkdtemp(join(tmpdir(), 'citatrama-dlq-')),
+    out = join(dir, 'fragmentos.json');
+  try {
+    await aws('s3api', 'get-object', '--bucket', ctx.bucket, '--key', expectedKey, out);
+    const bytes = await readFile(out);
+    verify(
+      bytes.length < 8192 && createHash('sha256').update(bytes).digest('hex') === hash,
+      'Contenido o checksum del artefacto inesperado.',
+    );
+    const chunks = JSON.parse(bytes.toString('utf8'));
+    verify(
+      chunks.length === 1 && chunks[0].text === content,
+      'El artefacto no contiene la marca sintética exacta.',
+    );
+  } finally {
+    await rm(out, { force: true });
+    await rmdir(dir);
+  }
+}
+async function deletedSince(ctx, start) {
+  const points = await aws(
+    'cloudwatch',
+    'get-metric-statistics',
+    '--namespace',
+    'AWS/SQS',
+    '--metric-name',
+    'NumberOfMessagesDeleted',
+    '--dimensions',
+    'Name=QueueName,Value=' + ctx.srcArn.split(':').at(-1),
+    '--start-time',
+    start,
+    '--end-time',
+    new Date().toISOString(),
+    '--period',
+    '60',
+    '--statistics',
+    'Sum',
+    '--query',
+    'Datapoints[].Sum',
+  );
+  return points.reduce((a, b) => a + b, 0);
 }
 async function waitFor(ms, delay, f, phase) {
   const until = Date.now() + ms;
@@ -404,10 +468,22 @@ async function drill() {
     }
     verify(owned, 'El mensaje recibido no corresponde al ensayo.');
     const users = await aws(
-      'cognito-idp', 'list-users', '--user-pool-id', ctx.pool, '--attributes-to-get', 'sub',
-      '--limit', '2', '--no-paginate', '--query', 'Users[].Attributes');
-    verify(users?.length === 1 && users[0]?.some(a => a.Name === 'sub' && a.Value === u.sub),
-      'Hay otra identidad en el pool; no se puede aislar el movimiento.');
+      'cognito-idp',
+      'list-users',
+      '--user-pool-id',
+      ctx.pool,
+      '--attributes-to-get',
+      'sub',
+      '--limit',
+      '2',
+      '--no-paginate',
+      '--query',
+      'Users[].Attributes',
+    );
+    verify(
+      users?.length === 1 && users[0]?.some((a) => a.Name === 'sub' && a.Value === u.sub),
+      'Hay otra identidad en el pool; no se puede aislar el movimiento.',
+    );
     await waitFor(
       90000,
       5000,
@@ -431,6 +507,7 @@ async function drill() {
     );
     await release();
     lease = false;
+    const moveStart = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();
     const move = await aws(
       'sqs',
       'start-message-move-task',
@@ -443,27 +520,31 @@ async function drill() {
       '--query',
       'TaskHandle',
     );
-    const completed = await waitFor(
-      180000,
-      5000,
-      async () => {
-        const tasks = await aws(
+    const readTask = async () =>
+      ownMove(
+        await aws(
           'sqs',
           'list-message-move-tasks',
           '--source-arn',
           ctx.deadArn,
+          '--max-results',
+          '10',
           '--query',
           'Results',
-        );
-        const t = ownMove(tasks, previous, move, ctx);
+        ),
+        previous,
+        move,
+        ctx,
+      );
+    const completed = await waitFor(
+      180000,
+      5000,
+      async () => {
+        const t = await readTask();
         verify(!t || !['FAILED', 'CANCELLED'].includes(t.Status), 'Fallo de redrive.');
         return t?.Status === 'COMPLETED' && t;
       },
       'redrive',
-    );
-    verify(
-      Number(completed.ApproximateNumberOfMessagesMoved) === 1,
-      'Redrive con recuento distinto de uno.',
     );
     const ready = await waitFor(
       180000,
@@ -480,12 +561,27 @@ async function drill() {
         /^[a-f0-9]{64}$/.test(ready.artifactSha256?.S),
       'Artefacto de versión inesperada.',
     );
+    await verifyArtifact(ctx, ready, content);
+    const moved = await readMoveCount(completed, readTask);
+    if (moved === null) {
+      await waitFor(
+        5 * 60000,
+        20000,
+        async () => {
+          const count = await deletedSince(ctx, moveStart);
+          verify(count <= 1, 'Más de una entrega confirmada en la ventana del redrive.');
+          return count === 1 && zero(await attrs(ctx.q)) && zero(await attrs(ctx.dead));
+        },
+        'confirmación de transporte por métricas',
+      );
+    }
     const epoch = (await get(ctx, rowKey(u, 'META')))?.sourceEpoch?.N;
     verify(/^\d+$/.test(epoch), 'Falta época de fuente.');
     report('redrive-completado', {
       messageId: msg.MessageId,
       moveStatus: completed.Status,
-      moved: completed.ApproximateNumberOfMessagesMoved,
+      moved,
+      evidence: moved === 1 ? 'contador-SQS-y-artefacto' : 'métrica-borrado-del-worker-y-artefacto',
       sourceEpoch: epoch,
     });
     // Ventana UTC propia: NumberOfMessagesDeleted acredita el consumo de la segunda entrega por el worker.
@@ -496,27 +592,7 @@ async function drill() {
       8 * 60000,
       30000,
       async () => {
-        const points = await aws(
-          'cloudwatch',
-          'get-metric-statistics',
-          '--namespace',
-          'AWS/SQS',
-          '--metric-name',
-          'NumberOfMessagesDeleted',
-          '--dimensions',
-          'Name=QueueName,Value=' + ctx.srcArn.split(':').at(-1),
-          '--start-time',
-          start,
-          '--end-time',
-          new Date().toISOString(),
-          '--period',
-          '60',
-          '--statistics',
-          'Sum',
-          '--query',
-          'Datapoints[].Sum',
-        );
-        const n = points.reduce((a, b) => a + b, 0);
+        const n = await deletedSince(ctx, start);
         verify(n <= 1, 'Otro borrado SQS comparte la ventana.');
         return n === 1 && zero(await attrs(ctx.q)) && zero(await attrs(ctx.dead));
       },

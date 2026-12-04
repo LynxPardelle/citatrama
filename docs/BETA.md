@@ -2,8 +2,8 @@
 
 La beta de CitaTrama permite consultar manuales técnicos privados y abrir el fragmento exacto que respalda una respuesta. El acceso es por invitación. La invitación de Cognito sirve para establecer la contraseña. El operador de la beta también te facilita el identificador de tu base.
 
-1. Entra en **citatrama.lynxpardelle.com**, pulsa **Entrar con mi cuenta** e inicia sesión. Escribe el identificador de base que recibiste.
-2. Si administras la base, descarga el [manual de muestra](beta/manual-de-muestra.txt), abre **Administrar fuentes** y cárgalo. Pulsa **Actualizar fuentes** hasta que termine de procesarse. La beta acepta texto UTF-8 o Markdown de hasta 1 MiB por archivo.
+1. Abre [CitaTrama](https://citatrama.lynxpardelle.com), pulsa **Entrar con mi cuenta** e inicia sesión. En tu primera visita, Cognito te pedirá que cambies la contraseña temporal. Escribe el identificador de base que recibiste.
+2. Si administras la base, descarga el [manual de muestra en texto](https://github.com/LynxPardelle/citatrama/releases/download/v0.1.0-beta.1/manual-de-muestra.txt), abre **Administrar fuentes** y cárgalo. Pulsa **Actualizar fuentes** hasta que termine de procesarse. La beta acepta texto UTF-8 o Markdown de hasta 1 MiB por archivo.
 3. Selecciona el manual y pulsa **Publicar revisión**. En bases con varios manuales, selecciona todos los que deban formar parte de esa revisión.
 4. En **Consultar**, pregunta *¿Cómo reintentar la sincronización de la estación Bruma?* Abre el fragmento citado y comprueba que contiene la instrucción de usar el menú Estado. Con permisos de lectura puedes empezar directamente por este paso en una base ya publicada.
 5. Prueba *¿Cuántas baterías alcalinas necesito?* El manual carece de esa información. La respuesta esperada es una abstención.

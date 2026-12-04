@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { counts, matchEvent, ownMove } from './dlq.mjs';
+import { counts, matchEvent, ownMove, readMoveCount } from './dlq.mjs';
 const ctx = {
   account: '000000000000',
   bucket: 'pruebas',
@@ -9,6 +9,36 @@ const ctx = {
   srcArn: 'src',
   deadArn: 'dead',
 };
+test('COMPLETED anticipado no interrumpe el ensayo y un contador ausente no se presenta como evidencia', async () => {
+  const done = (n) => ({ Status: 'COMPLETED', ApproximateNumberOfMessagesMoved: n });
+  const later = [done(0), done(1)];
+  assert.equal(
+    await readMoveCount(
+      done(undefined),
+      async () => later.shift(),
+      async () => {},
+      2,
+    ),
+    1,
+  );
+  assert.equal(
+    await readMoveCount(
+      done(0),
+      async () => done(undefined),
+      async () => {},
+      2,
+    ),
+    null,
+  );
+  await assert.rejects(
+    readMoveCount(
+      done(2),
+      async () => done(2),
+      async () => {},
+    ),
+    /Otro mensaje/,
+  );
+});
 test('sólo el evento de la versión y cuenta del ensayo permite pasar al redrive', () => {
   const event = {
     source: 'aws.s3',
