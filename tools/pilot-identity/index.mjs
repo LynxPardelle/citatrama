@@ -7,7 +7,7 @@ import { oauthToken } from './oauth.mjs';
 async function main() {
   if (process.argv.includes('--help')) {
     console.log(
-      'Ensayo automático de dos identidades sintéticas en citatrama-testing (us-east-1). Usa el rol AWS de testing del proceso. Ver docs/ENSAYO-TESTING.md.',
+      'Ensayo automático de dos identidades sintéticas en citatrama-testing (us-east-1). --verify-quota comprueba una consulta permitida y HTTP 429 para otra clave. Usa el rol AWS de testing del proceso. Ver docs/ENSAYO-TESTING.md.',
     );
     return;
   }
@@ -15,21 +15,24 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     const io = await testingServices();
-    const result = await runPilot({
-      ...io,
-      exercise,
-      token: async (user) => {
-        const context = await browser.newContext({
-          serviceWorkers: 'block',
-          acceptDownloads: false,
-        });
-        try {
-          return await oauthToken(context, io.cfg, user);
-        } finally {
-          await context.close();
-        }
+    const result = await runPilot(
+      {
+        ...io,
+        exercise,
+        token: async (user) => {
+          const context = await browser.newContext({
+            serviceWorkers: 'block',
+            acceptDownloads: false,
+          });
+          try {
+            return await oauthToken(context, io.cfg, user);
+          } finally {
+            await context.close();
+          }
+        },
       },
-    });
+      { verifyQuota: process.argv.includes('--verify-quota') },
+    );
     console.log(JSON.stringify(result));
   } finally {
     await browser.close();

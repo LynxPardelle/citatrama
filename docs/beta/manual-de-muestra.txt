@@ -1,0 +1,8 @@
+Manual de soporte de la estación Bruma
+Documento sintético para probar CitaTrama. Revisión 1.
+
+Sincronización
+Si la estación Bruma indica «sincronización pendiente», abre el menú Estado y selecciona Reintentar sincronización. Espera a que aparezca el mensaje «Catálogo actualizado».
+
+Identificación
+Para consultar el código de inventario de la estación Bruma, abre el menú Equipo y selecciona Identificación. El código aparece junto a la etiqueta «Inventario».

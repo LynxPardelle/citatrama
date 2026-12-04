@@ -28,6 +28,10 @@ El [bootstrap de entrega](../infra/ci/README.md) define la confianza OIDC, los p
 
 ## Verificación y reversión
 
+La primera beta se publica con la sesión AWS del operador. El operador prepara un change set por ambiente, confirma la cuenta, la región, la zona, el parámetro `Stage`, el valor de `ModelArn`, las acciones y el paquete que pasó CI. Se ejecuta primero desarrollo. El dominio debe pasar `node tools/check-site.mjs development https://citatrama-dev.lynxpardelle.com`. Testing repite esa verificación y añade el [ensayo de dos organizaciones](ENSAYO-TESTING.md). Producción recibe el mismo paquete tras ese ensayo. La [evidencia](VERIFICACION.md) registra de forma separada el despliegue del operador y el estado del job automático de GitHub.
+
+En una actualización posterior, revisa el change set también en busca de reemplazos o eliminaciones de datos, identidades y DNS. Si un cambio de aplicación falla después de publicarse, vuelve a empaquetar la versión anterior verificada, revisa el cambio del ambiente y repite el smoke público. El bucket y la tabla conservan sus datos. Un problema de contenido se resuelve retirando la fuente y publicando una revisión con el conjunto de documentos aprobado.
+
 Revisar Settings → Rules → Rulesets y Settings → Environments antes de promover. La evidencia de esta preparación se guarda en docs/VERIFICACION.md. Para revertir: commit de revert en development y promoción por testing y main, sin borrar ni reescribir los carriles. Tablas y buckets tienen retención; revertir código no revierte datos.
 
 [Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) · [OIDC en AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
