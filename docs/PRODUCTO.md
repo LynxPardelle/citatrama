@@ -1,4 +1,6 @@
-# Asistente Técnico con Fuentes
+# CitaTrama
+
+**Respuestas de soporte con la cita exacta del manual.** CitaTrama ayuda al equipo a encontrar un procedimiento, saber qué revisión lo respalda y abrir el fragmento citado. Dirección del producto: `citatrama.lynxpardelle.com`.
 
 ## Persona compradora y problema
 
@@ -21,7 +23,7 @@ El primer piloto usa una única familia de manuales de un equipo de soporte. Med
 
 ## Alcance actual y pendiente
 
-La base incluye pantalla de arranque, ruta pública de salud, almacenamiento privado declarado y un validador de procedencia de citas con pruebas. La revisión de producto define la ingesta y recuperación futuras. La publicación y la consulta de documentos, los permisos por organización, las cuotas y las llamadas a modelos corresponden a las siguientes fases.
+La aplicación incluye acceso por invitación, carga y publicación de revisiones, consulta de fuentes, apertura de citas y abstención. El piloto inicial puede usar el modo extractivo sin cargos de inferencia. El modo Bedrock requiere una política de uso con precio y presupuesto. La validación comercial se completa con manuales autorizados y una decisión del comprador sobre el precio.
 
 ## Procedencia
 

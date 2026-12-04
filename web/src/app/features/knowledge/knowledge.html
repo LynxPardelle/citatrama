@@ -1,0 +1,61 @@
+<section aria-labelledby="base-heading">
+  <h2 id="base-heading">Base de conocimiento</h2>
+  <label for="base">Identificador de la base</label>
+  <input id="base" autocomplete="off" [ngModel]="base()" (ngModelChange)="setBase($event)" [disabled]="busy()">
+  <nav aria-label="Operaciones de la base">
+    <button class="outline" [attr.aria-pressed]="mode() === 'questions'" (click)="mode.set('questions')" [disabled]="busy()">Consultar</button>
+    <button class="outline" [attr.aria-pressed]="mode() === 'sources'" (click)="mode.set('sources'); load()" [disabled]="busy() || !base()">Administrar fuentes</button>
+  </nav>
+  @if (mode() === 'questions') {
+    <form (ngSubmit)="ask()">
+      <label for="question">Pregunta sobre los manuales</label>
+      <textarea id="question" name="question" rows="3" required [ngModel]="question()" (ngModelChange)="question.set($event)" [disabled]="busy()"></textarea>
+      <button [disabled]="busy() || !base() || !question().trim()">Consultar con citas</button>
+    </form>
+    @if (answer(); as response) {
+      <article aria-live="polite">
+        @if (response.status === 'abstained') { <p>{{response.message}}</p> }
+        @else {
+          <h3>Respuesta</h3>
+          @for (claim of response.claims; track $index) {
+            <p>{{claim.text}}</p>
+            @for (cite of claim.citations; track $index) {
+              <blockquote>{{cite.quote}} <button class="outline" (click)="openCitation(cite)" [disabled]="busy()">Abrir fragmento</button></blockquote>
+            }
+          }
+        }
+      </article>
+    }
+    @if (fragment(); as source) {
+      <aside aria-live="polite"><h3>Fragmento citado</h3><p class="excerpt">{{source.text}}</p>
+        <small>Fuente {{source.sourceId}} · Revisión {{source.revisionId}}</small>
+        @if (source.originalUrl) { <p><a [href]="source.originalUrl" target="_blank" rel="noreferrer noopener">Descargar esta versión</a></p> }
+      </aside>
+    }
+  } @else {
+    @if (page(); as result) {
+    <label for="file">Archivo de texto o Markdown</label>
+    <input #uploadInput id="file" type="file" accept=".txt,.md,.markdown" (change)="file.set(uploadInput.files?.item(0) ?? null)" [disabled]="busy()">
+    <div class="actions">
+      <button (click)="upload()" [disabled]="busy() || !base() || !file()">Cargar fuente</button>
+      <button class="outline" (click)="load()" [disabled]="busy() || !base()">Actualizar fuentes</button>
+    </div>
+      <h3>Fuentes de la base</h3>
+      <p>Revisión publicada: {{result.publishedRevisionId || 'Ninguna'}}</p>
+      @for (item of result.sources; track item.sourceId) {
+        <label class="option"><input #check type="checkbox" [checked]="selected().includes(item.sourceId)" [disabled]="busy() || item.status !== 'ready'"
+          (change)="select(item.sourceId, check.checked)"> {{item.name}} · {{item.status}}</label>
+        @if (item.status !== 'revoked') { <button class="outline" [disabled]="busy()" (click)="retire(item)">Retirar fuente</button> }
+      } @empty { <p>Todavía no hay fuentes.</p> }
+      @if (result.nextCursor) { <button class="outline" (click)="load(true)" [disabled]="busy()">Ver más fuentes</button> }
+      @if (result.sources.length) {
+        <p>La nueva revisión contendrá las fuentes seleccionadas.</p>
+        <button (click)="publish()" [disabled]="busy() || !selected().length">Publicar revisión</button>
+      }
+    } @else {
+      <button class="outline" (click)="load()" [disabled]="busy() || !base()">Comprobar acceso a fuentes</button>
+    }
+  }
+  <p role="status">@if (busy()) { Procesando… } @else { {{note()}} }</p>
+  @if (error()) { <p role="alert">{{error()}}</p> }
+</section>

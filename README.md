@@ -1,8 +1,8 @@
-# Asistente Técnico con Fuentes
+# CitaTrama
 
-Base de un asistente para consultar documentación técnica privada y obtener respuestas acompañadas de fragmentos verificables. La persona administradora publica una revisión de fuentes por organización. La persona usuaria pregunta dentro de una base autorizada y puede abrir el fragmento que respalda cada afirmación.
+Respuestas de soporte con la cita exacta del manual. Un administrador sube texto o Markdown y publica una revisión. El equipo consulta la base autorizada y abre el fragmento que respalda la respuesta.
 
-La base entrega el arranque Angular y la comprobación pública `GET /api/health`, infraestructura SAM y reglas puras de validación de citas. La ingesta, la recuperación documental y la conexión de un modelo están planificadas por fases. Esta implementación usa código y ejemplos nuevos.
+Angular se renderiza en Lambda detrás de CloudFront. La API usa Cognito y microservicios para registrar fuentes, procesar originales versionados y consultar una revisión. El modo extractivo cita los manuales directamente. El modo generativo requiere habilitar un modelo de Bedrock y fijar su precio, límites de tokens y presupuesto por organización. Dominio de producción configurado: `citatrama.lynxpardelle.com`.
 
 ## Documentación
 
@@ -27,7 +27,7 @@ sam validate --lint --template-file infra/template.yaml
 cfn-lint --template infra/template.yaml
 ```
 
-La configuración de ambientes está en `infra/environments.json` y `infra/samconfig.toml`. El template declara HTTP API, una Lambda de salud, una tabla DynamoDB bajo demanda y un bucket privado con versionado. La función de salud tiene permisos para su grupo de logs.
+La configuración de ambientes está en `infra/environments.json` y `infra/samconfig.toml`. La plantilla principal compone tres aplicaciones SAM: distribución web, fuentes e ingesta, y consultas. Cada ambiente utiliza su propio almacenamiento, identidad y dominio.
 
 ## Límites de la validación de respuestas
 
@@ -37,4 +37,4 @@ La verificación estructural acredita la procedencia de una cita. La evaluación
 
 ## Base compartida y operación local
 
-Ver [base local](docs/BASE-LOCAL.md) y [promoción](docs/promocion.md). Instalar con npm --prefix web ci; validar con npm test, npm run check:config, npm run test:web y npm run build:web. Para el recorrido local abrir dos terminales: npm run dev:api y npm run dev:web. Los resultados de preparación quedarán en [verificación](docs/VERIFICACION.md).
+La [guía local](docs/BASE-LOCAL.md) contiene los comandos de instalación, pruebas, build y ensayo de SSR. El [procedimiento de promoción](docs/promocion.md) explica cómo llega un paquete a cada ambiente. Las comprobaciones realizadas se registran en [verificación](docs/VERIFICACION.md).

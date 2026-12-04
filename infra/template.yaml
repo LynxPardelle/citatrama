@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Base de Asistente Técnico con Fuentes
+Description: CitaTrama - identidad, API y servicios por ambiente (us-east-1)
 
 Parameters:
   Stage:
@@ -10,18 +10,163 @@ Parameters:
       - development
       - testing
       - production
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+  ModelArn:
+    Type: String
+    Default: ''
+
+Mappings:
+  Sites:
+    development: { Host: citatrama-dev.lynxpardelle.com }
+    testing: { Host: citatrama-test.lynxpardelle.com }
+    production: { Host: citatrama.lynxpardelle.com }
 
 Resources:
-  HealthApi:
-    Type: AWS::Serverless::HttpApi
+  Identity:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
+      UserPoolName: !Sub 'citatrama-${Stage}'
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'citatrama-${Stage}-${AWS::AccountId}'
+      UserPoolId: !Ref Identity
+  BrowserClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub 'citatrama-web-${Stage}'
+      UserPoolId: !Ref Identity
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      CallbackURLs:
+        - !Sub
+          - 'https://${Site}/callback'
+          - Site: !FindInMap [Sites, !Ref Stage, Host]
+      LogoutURLs:
+        - !Sub
+          - 'https://${Site}/'
+          - Site: !FindInMap [Sites, !Ref Stage, Host]
+      EnableTokenRevocation: true
+      AccessTokenValidity: 15
+      TokenValidityUnits: { AccessToken: minutes }
+  ConfigLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 14 }
+  PublicConfig:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/config/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 3
+      LoggingConfig: { LogGroup: !Ref ConfigLogGroup }
+      Environment:
+        Variables:
+          COGNITO_ISSUER: !GetAtt Identity.ProviderURL
+          COGNITO_CLIENT_ID: !Ref BrowserClient
+          COGNITO_ORIGIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
+  WebService:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: edge.yaml
+      Parameters:
+        ApiId: !Ref HealthApi
+        HostedZoneId: !Ref HostedZoneId
+        HostName: !FindInMap [Sites, !Ref Stage, Host]
+  SourceService:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: sources.yaml
+      Parameters:
+        ApiId: !Ref HealthApi
+        TableName: !Ref KnowledgeTable
+        BucketName: !Ref SourcesBucket
+        JwtIssuer: !GetAtt Identity.ProviderURL
+        JwtAudience: !Ref BrowserClient
+  QueryService:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: query.yaml
+      Parameters:
+        ApiId: !Ref HealthApi
+        AuthorizerId: !GetAtt SourceService.Outputs.AuthorizerId
+        TableName: !Ref KnowledgeTable
+        BucketName: !Ref SourcesBucket
+        ModelArn: !Ref ModelArn
+  HealthApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub 'citatrama-${Stage}'
+      ProtocolType: HTTP
+      Tags: { Product: citatrama, Stage: !Ref Stage }
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HealthApi
       StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
       AccessLogSettings:
         DestinationArn: !GetAtt ApiLogGroup.Arn
         Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","latency":"$context.responseLatency"}'
-      Tags:
-        Product: asistente-tecnico-con-fuentes
-        Stage: !Ref Stage
+
+  HealthIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HealthApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt HealthFunction.Arn
+      PayloadFormatVersion: '2.0'
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HealthApi
+      RouteKey: 'GET /api/health'
+      Target: !Sub 'integrations/${HealthIntegration}'
+  HealthPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref HealthFunction
+      Principal: apigateway.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HealthApi}/*/GET/api/health'
+  ConfigIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HealthApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt PublicConfig.Arn
+      PayloadFormatVersion: '2.0'
+  ConfigRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HealthApi
+      RouteKey: 'GET /api/config'
+      Target: !Sub 'integrations/${ConfigIntegration}'
+  ConfigPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PublicConfig
+      Principal: apigateway.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HealthApi}/*/GET/api/config'
 
   ApiLogGroup:
     Type: AWS::Logs::LogGroup
@@ -70,16 +215,9 @@ Resources:
       Environment:
         Variables:
           STAGE: !Ref Stage
-          PRODUCT_SLUG: asistente-tecnico-con-fuentes
-      Events:
-        Health:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HealthApi
-            Path: /api/health
-            Method: GET
+          PRODUCT_SLUG: citatrama
       Tags:
-        Product: asistente-tecnico-con-fuentes
+        Product: citatrama
         Stage: !Ref Stage
 
   KnowledgeTable:
@@ -104,7 +242,7 @@ Resources:
         PointInTimeRecoveryEnabled: true
       Tags:
         - Key: Product
-          Value: asistente-tecnico-con-fuentes
+          Value: citatrama
         - Key: Stage
           Value: !Ref Stage
 
@@ -113,6 +251,16 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      NotificationConfiguration:
+        EventBridgeConfiguration: { EventBridgeEnabled: true }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [POST]
+            AllowedHeaders: ['*']
+            AllowedOrigins:
+              - !Sub
+                - 'https://${Site}'
+                - Site: !FindInMap [Sites, !Ref Stage, Host]
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -129,7 +277,7 @@ Resources:
         Status: Enabled
       Tags:
         - Key: Product
-          Value: asistente-tecnico-con-fuentes
+          Value: citatrama
         - Key: Stage
           Value: !Ref Stage
 
@@ -152,6 +300,12 @@ Resources:
                 aws:SecureTransport: false
 
 Outputs:
+  SiteUrl:
+    Value: !GetAtt WebService.Outputs.SiteUrl
+  UserPoolId:
+    Value: !Ref Identity
+  TableName:
+    Value: !Ref KnowledgeTable
   HealthUrl:
     Description: Comprobación pública del proceso
     Value: !Sub 'https://${HealthApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/api/health'

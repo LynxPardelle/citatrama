@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "asistente-tecnico-con-fuentes": {
+    "citatrama": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -31,7 +31,13 @@
             ],
             "styles": [
               "src/styles.scss"
-            ]
+            ],
+            "server": "src/main.server.ts",
+            "outputMode": "server",
+            "ssr": {
+              "entry": "src/server.ts"
+            },
+            "outputPath": "dist/angular"
           },
           "configurations": {
             "production": {
@@ -77,13 +83,13 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "asistente-tecnico-con-fuentes:build:production"
+              "buildTarget": "citatrama:build:production"
             },
             "development": {
-              "buildTarget": "asistente-tecnico-con-fuentes:build:development"
+              "buildTarget": "citatrama:build:development"
             },
             "testing": {
-              "buildTarget": "asistente-tecnico-con-fuentes:build:testing"
+              "buildTarget": "citatrama:build:testing"
             }
           },
           "defaultConfiguration": "development"

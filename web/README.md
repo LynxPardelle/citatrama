@@ -1,59 +1,18 @@
-# ZooRoundTwoWeb
+# CitaTrama web
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
+Angular renderiza la pantalla de acceso en Lambda y la hidrata en el navegador. Los usuarios autenticados pueden consultar por identificador de base y abrir el texto de una cita. Las cuentas con permiso de administración también pueden cargar texto o Markdown, consultar el estado y publicar una selección de fuentes.
 
-## Development server
+Desde la raíz, con Node 24:
 
-To start a local development server, run:
-
-```bash
-ng serve
+```sh
+npm --prefix web ci
+npm run test:web
+npm run build:web
+node tools/smoke-web.mjs
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+El build genera `web/dist/lambda/` con el handler `index.handler`, el servidor Angular y los recursos públicos del navegador. Lambda requiere `PUBLIC_ORIGIN` en HTTPS. El adaptador usa el origen configurado para SSR y reserva `/api/*` para API Gateway.
 
-## Code scaffolding
+El inicio de sesión solicita la configuración pública de Cognito en `GET /api/config`. El callback es `/callback` y la salida vuelve a `/`. Solo el estado y el verificador temporal de PKCE se guardan en la pestaña. El token de acceso vive en memoria. Al recargar se puede reabrir la sesión a través de Cognito. Los archivos se cargan directamente al bucket autorizado usando el formulario firmado por la API.
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+El servidor local se inicia con `npm run dev:api` y `npm run dev:web` en dos terminales. El acceso de negocio requiere configurar identidad y membresías del ambiente.

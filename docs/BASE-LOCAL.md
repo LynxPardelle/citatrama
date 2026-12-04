@@ -1,10 +1,21 @@
-# Base local de Asistente Técnico con Fuentes
-Angular 22.3.0, NgRx Signals 22.0.1 y Node.js 24. Aplicación standalone, ruta lazy y estado por ruta. GET /api/health consulta el mismo handler que Lambda; las rutas de negocio permanecen pendientes de identidad y autorización.
-## Verificación
-Ejecutar desde la raíz: npm --prefix web ci, npm test, npm run check:config, npm run test:web y npm run build:web.
-## Uso local
-Abrir dos terminales: npm run dev:api y npm run dev:web. API en 127.0.0.1:4201 y Angular en localhost:4200. El proxy web/proxy.conf.json conecta /api al backend local.
-## Ambientes
-development usa rama development; testing usa testing; production usa main. infra/environments.json asigna un stack independiente a cada uno. Angular soporta builds --configuration development/testing/production sin incluir secretos.
-## Infraestructura
-cfn-lint -t infra/template.yaml valida la plantilla. Desde infra/: sam build --config-env development y sam deploy --config-env development. El despliegue real y el alojamiento web requieren configurar AWS conforme al plan; esta preparación no crea recursos.
+# CitaTrama en desarrollo
+
+Con Node.js 24, instalar los paquetes desde los lockfiles. Los servicios usan SDK de AWS y el frontend usa Angular standalone con NgRx SignalStore.
+
+```sh
+npm --prefix web ci
+npm --prefix services/sources ci
+npm --prefix services/ingestion ci
+npm --prefix services/questions ci
+npm run check:config
+npm test
+npm run test:web
+npm --prefix services/questions run build
+npm run build:web
+node tools/smoke-web.mjs
+cfn-lint -r us-east-1 -t infra/*.yaml infra/ci/*.yaml
+```
+
+El smoke invoca el mismo handler empaquetado que usa la Lambda. Para iterar sobre la interfaz, ejecutar `npm run dev:api` y `npm run dev:web` en dos terminales. El proxy conecta Angular en localhost:4200 con el endpoint local de salud en 127.0.0.1:4201. Para ensayar identidad Cognito, S3 y el flujo completo se utiliza el ambiente aislado de [testing](ENSAYO-TESTING.md).
+
+Desde `infra/`, `sam build --template-file template.yaml` compone el paquete de presentación y las aplicaciones de fuentes e ingesta y consultas. El archivo `samconfig.toml` relaciona ambiente, stack y zona DNS. El procedimiento de [promoción](promocion.md) utiliza un artefacto por SHA en us-east-1.

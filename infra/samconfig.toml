@@ -1,28 +1,31 @@
 version = 0.1
 
 [development.global.parameters]
-stack_name = "asistente-tecnico-con-fuentes-development"
+stack_name = "citatrama-development"
 
 [development.deploy.parameters]
-capabilities = "CAPABILITY_IAM"
-resolve_s3 = true
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
+resolve_s3 = false
 confirm_changeset = true
-parameter_overrides = "Stage=development"
+parameter_overrides = "HostedZoneId=Z05088763QG63CC5SE7PN Stage=development"
 
 [testing.global.parameters]
-stack_name = "asistente-tecnico-con-fuentes-testing"
+stack_name = "citatrama-testing"
 
 [testing.deploy.parameters]
-capabilities = "CAPABILITY_IAM"
-resolve_s3 = true
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
+resolve_s3 = false
 confirm_changeset = true
-parameter_overrides = "Stage=testing"
+parameter_overrides = "HostedZoneId=Z05088763QG63CC5SE7PN Stage=testing"
 
 [production.global.parameters]
-stack_name = "asistente-tecnico-con-fuentes-production"
+stack_name = "citatrama-production"
 
 [production.deploy.parameters]
-capabilities = "CAPABILITY_IAM"
-resolve_s3 = true
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
+resolve_s3 = false
 confirm_changeset = true
-parameter_overrides = "Stage=production"
+parameter_overrides = "HostedZoneId=Z05088763QG63CC5SE7PN Stage=production"

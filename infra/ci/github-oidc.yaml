@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Acceso de GitHub Actions y artefactos para un ambiente de CitaTrama
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [development, testing, production]
+  ExecutionRolePath:
+    Type: String
+    Default: /
+    AllowedPattern: '^/([A-Za-z0-9+=,.@_-]+/)*$'
+    Description: Ruta del rol existente citatrama-<stage>-cfn-execution confiado a CloudFormation.
+Resources:
+  Artifacts:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      VersioningConfiguration: {Status: Enabled}
+      LifecycleConfiguration:
+        Rules:
+          - Id: PartialUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+      Tags:
+        - {Key: Product, Value: citatrama}
+        - {Key: Stage, Value: !Ref Stage}
+  SecureTransport:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Artifacts
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role${ExecutionRolePath}citatrama-${Stage}-cfn-execution'
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub '${Artifacts.Arn}/packages/*'
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt Artifacts.Arn, !Sub '${Artifacts.Arn}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  WorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:LynxPardelle@74871143/citatrama@1464552666:environment:${Stage}'
+      Policies:
+        - PolicyName: Release
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: PackageInEnvironment
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:AbortMultipartUpload]
+                Resource: !Sub '${Artifacts.Arn}/packages/*'
+              - Sid: PrepareEnvironmentChange
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/citatrama-${Stage}/*'
+                Condition:
+                  ArnEquals:
+                    cloudformation:RoleArn: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role${ExecutionRolePath}citatrama-${Stage}-cfn-execution'
+              - Sid: UseSamTransform
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31'
+              - Sid: ManageChangesInEnvironment
+                Effect: Allow
+                Action: [cloudformation:DescribeChangeSet, cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet]
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/citatrama-${Stage}/*'
+              - Sid: ReadDeployment
+                Effect: Allow
+                Action: [cloudformation:DescribeStacks, cloudformation:DescribeStackEvents, cloudformation:GetTemplateSummary, cloudformation:ListStackResources]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/citatrama-${Stage}/*'
+                  - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/citatrama-${Stage}-*/*'
+              - Sid: DelegateToCloudFormation
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role${ExecutionRolePath}citatrama-${Stage}-cfn-execution'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+Outputs:
+  WorkflowRoleArn: {Value: !GetAtt WorkflowRole.Arn}
+  ArtifactsBucket: {Value: !Ref Artifacts}
+  ExecutionRoleArn:
+    Value: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role${ExecutionRolePath}citatrama-${Stage}-cfn-execution'

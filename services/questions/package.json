@@ -1,0 +1,18 @@
+{
+  "name": "@citatrama/query",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild index.mjs --bundle --platform=node --target=node24 --format=cjs --outfile=../../.artifacts/query/index.cjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "3.1172.0",
+    "@aws-sdk/client-dynamodb": "3.1172.0",
+    "@aws-sdk/client-s3": "3.1172.0",
+    "@aws-sdk/lib-dynamodb": "3.1172.0",
+    "@aws-sdk/s3-request-presigner": "3.1172.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
