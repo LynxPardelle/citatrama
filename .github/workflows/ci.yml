@@ -35,6 +35,11 @@ jobs:
     - run: npm run check:config
     - run: npm --prefix services/sources ci && npm --prefix services/ingestion ci && npm --prefix services/questions ci
     - run: npm test
+    - name: Verificar el aprovisionamiento de identidades sintéticas sin AWS
+      working-directory: tools/pilot-identity
+      run: |
+        npm ci --no-audit
+        CITATRAMA_TEST_BROWSER=chrome node --test *.test.mjs
     - run: npm --prefix services/questions run build
     - run: cfn-lint -r us-east-1 -t infra/*.yaml infra/ci/*.yaml
     - run: npm --prefix web ci

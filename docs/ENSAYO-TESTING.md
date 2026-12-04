@@ -1,5 +1,24 @@
 # Ensayo de dos organizaciones
 
+## Ejecución con identidades efímeras
+
+Con el stack `citatrama-testing` desplegado en `us-east-1` y un rol de operación de ese ambiente, el runner prepara dos identidades y ejecuta el recorrido completo. Usa Node 24 y el lockfile del runner desde la raíz del repositorio.
+
+```sh
+npm --prefix tools/pilot-identity ci
+node tools/pilot-identity/node_modules/playwright/cli.js install chromium --only-shell
+node --test tools/pilot-identity/identity.test.mjs
+node tools/pilot-identity/index.mjs
+```
+
+Las tres primeras órdenes preparan el navegador y verifican la lógica localmente. En Linux, si faltan bibliotecas del sistema, el instalador de Playwright admite `install --with-deps chromium --only-shell`. La última orden ejecuta el ensayo contra AWS. El SDK usa la sesión o el perfil de testing del proceso. El rol necesita `cloudformation:DescribeStacks` y `DescribeStackResource` para el stack, `cognito-idp:DescribeUserPoolClient`, `AdminCreateUser`, `AdminSetUserPassword`, `AdminGetUser` y `AdminDeleteUser` en su pool, y `dynamodb:PutItem` y `DeleteItem` en su tabla. El sitio recibe únicamente los permisos ordinarios de los usuarios de prueba.
+
+El runner resuelve pool, cliente y tabla a partir del stack y coteja el host, health, callback y configuración OAuth publicados antes de crear usuarios. Crea direcciones de `citatrama.invalid` con mensajería `SUPPRESS` y una organización y base por identidad. Registra perfiles, membresías y política extractiva en una transacción por organización que exige claves libres. Abre una sesión privada de Chromium por identidad y canjea el código de Cognito mediante PKCE S256. Los tokens se pasan directamente al ensayo en memoria.
+
+La limpieza intenta eliminar las filas de administración creadas incluso si falla el recorrido. Cada eliminación comprueba el identificador aleatorio del ensayo. Antes de eliminar un usuario, coteja correo, marcador y sujeto con Cognito. La salida correcta identifica la organización A, su base y su revisión para el ensayo de recuperación. Los registros de consulta, consumo, revisión y objetos permanecen como evidencia sintética. Si el proceso termina abruptamente o la limpieza devuelve error, usa el ID de ensayo para localizar los dos correos `pilot-<ID>-a@citatrama.invalid` y `pilot-<ID>-b@citatrama.invalid` y verifica el marcador `pilotRun` de cada fila antes de retirarla.
+
+## Ejecución con cuentas ya preparadas
+
 Ejecuta `node tools/pilot-acceptance.mjs` con Node 24 desde la raíz. `--help` muestra el contrato. El destino está fijado en `https://citatrama-test.lynxpardelle.com` y el primer paso comprueba que el endpoint de salud devuelve `testing`. El comando requiere un stack de pruebas desplegado, dos cuentas Cognito de prueba y estas variables en el proceso.
 
 | Variable | Valor |

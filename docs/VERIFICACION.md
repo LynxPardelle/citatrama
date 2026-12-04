@@ -6,6 +6,12 @@ En Node.js 24 se comprobó el recorrido sintético entre dos organizaciones, des
 
 El build Angular, las pruebas del navegador y el smoke del paquete SSR acreditan HTML hidratable, JavaScript y callback. El flujo visual se ensayó con identidad y API simuladas en Chrome a 1440 y 360 px. El ensayo transaccional con DynamoDB Local confirmó una sola reserva concurrente, la conciliación única y el rechazo al retirar la membresía. Las cuatro plantillas de aplicación y el bootstrap de CI pasaron cfn-lint 1.60.1 y SAM construyó las funciones y stacks anidados. Los nombres DNS figuran en los contratos de ambiente. La prueba contra Cognito, S3, colas y dominio desplegados se registra por separado.
 
+### Promoción y preparación en AWS
+
+La versión `3170f61` pasó por el [PR a testing](https://github.com/LynxPardelle/citatrama/pull/4) y el [PR a main](https://github.com/LynxPardelle/citatrama/pull/5). El [CI del merge en main](https://github.com/LynxPardelle/citatrama/actions/runs/47235396963) construyó el artefacto en Linux. La entrega de AWS estaba desactivada. El repositorio conserva el ID 1464552666 después de adoptar el nombre CitaTrama.
+
+CloudFormation aceptó el paquete de desarrollo en `us-east-1`: change set `review-3170f61a9eca` del stack `citatrama-development`. Al revisarlo figuraban `CREATE_COMPLETE` y `AVAILABLE` con 24 altas en el stack raíz, incluidas tres aplicaciones anidadas. Esta evidencia corresponde a la preparación: el stack estaba en `REVIEW_IN_PROGRESS` y las URLs públicas aún carecían de despliegue. Los artefactos de la revisión se subieron al bucket de empaquetado SAM de la cuenta. El siguiente ensayo operativo ejecuta la versión en un ambiente autorizado y comprueba TLS, SSR, autenticación, uso de S3 y aislamiento de dos organizaciones.
+
 ## Base original del 19 de noviembre de 2026
 
 Fecha: 2026-11-19.
