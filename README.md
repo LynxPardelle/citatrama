@@ -6,11 +6,13 @@ Angular se renderiza en Lambda detrás de CloudFront. La API usa Cognito y micro
 
 ## Documentación
 
+- [Primer recorrido de la beta con un manual sintético](docs/BETA.md)
 - [Producto y piloto](docs/PRODUCTO.md)
 - [Arquitectura, contratos y datos](docs/architecture/ARCHITECTURE.md)
 - [Decisiones de infraestructura y recuperación](docs/architecture/adr/0001-recuperacion-por-revision.md)
 - [Plan de implementación](plan/architecture-foundation-1.md)
 - [Guía para agentes](AGENTS.md)
+- [Alta administrativa de una persona en una base](docs/ALTA-ADMINISTRATIVA.md)
 
 ## Verificación local
 
