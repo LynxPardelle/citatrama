@@ -13,13 +13,15 @@ La persona responsable de soporte técnico de una empresa de software necesita q
 3. La administradora publica una revisión de la base.
 4. Una persona autorizada formula una pregunta y recibe una respuesta con citas o una abstención.
 5. Al abrir una cita, ve el documento y fragmento de esa revisión.
-6. La administradora consulta consumo y preguntas sin evidencia para mejorar la documentación.
+6. Con permiso de consumo, la administradora puede leer los contadores diarios de su organización en `GET /api/v1/usage`. El piloto registra por separado las preguntas de evaluación sin evidencia.
 
 ## Hipótesis de venta
 
 Cobrar la incorporación inicial de fuentes y una mensualidad por organización con un volumen de consultas y procesamiento documentado. Las cuotas por organización y los máximos de contexto limitan la exposición a consumo de modelos. Las ampliaciones de consumo requieren un precio y una autorización explícitos del comprador.
 
 El primer piloto usa una única familia de manuales de un equipo de soporte. Medir consultas resueltas con una fuente vigente, errores que las citas permiten detectar, tiempo hasta encontrar el procedimiento y costo por consulta. Preparar un conjunto sintético evaluable antes de incorporar documentación autorizada de un cliente.
+
+Para iniciar el piloto, acuerda con el equipo qué familia de manuales puede cargar y quién revisará las citas. Selecciona con él preguntas frecuentes y al menos una que los manuales no contesten. Cronometra la búsqueda habitual y la búsqueda con CitaTrama para cada caso. Registra un identificador de caso, la revisión, los dos tiempos, si la cita respalda el resultado y si la abstención era esperada. Conserva los textos y las correcciones en el espacio autorizado del equipo. Al cierre, comparte con la persona compradora las medianas de tiempo, el número de aciertos, abstenciones y errores, y el costo observado. Registra el precio ofrecido y su decisión sobre continuar.
 
 ## Alcance actual y pendiente
 

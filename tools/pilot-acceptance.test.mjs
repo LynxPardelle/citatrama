@@ -8,7 +8,7 @@ import { readIndex } from '../services/retrieval/index.mjs';
 
 // Los handlers son los de producción. Este transporte local sustituye API Gateway,
 // S3, SQS, DynamoDB y los dos sujetos autenticados; no contacta servicios externos.
-test('dos organizaciones recorren carga, ingesta, publicación, consulta, cita y retiro', async () => {
+async function simulate(verifyQuota) {
   const baseA = 'pilot-qa-ambar',
     baseB = 'pilot-qa-jade',
     tokenA = 'test-ana',
@@ -94,7 +94,7 @@ test('dos organizaciones recorren carga, ingesta, publicación, consulta, cita y
     policy: () => ({
       mode: 'extractive',
       version: '1',
-      maxRequests: 2,
+      maxRequests: verifyQuota ? 1 : 30,
       dailyInputTokens: 0,
       dailyOutputTokens: 0,
       dailyMicroUsd: 0,
@@ -103,7 +103,8 @@ test('dos organizaciones recorren carga, ingesta, publicación, consulta, cita y
       inputMicroUsdPerMillion: 0,
       outputMicroUsdPerMillion: 0,
     }),
-    reserve: (_ctx, r) => {
+    reserve: (_ctx, r, policy) => {
+      if (ledger.size >= policy.maxRequests) return false;
       ledger.set(r.id, { ...r, state: 'reserved' });
       return true;
     },
@@ -180,8 +181,27 @@ test('dos organizaciones recorren carga, ingesta, publicación, consulta, cita y
     tokenA,
     tokenB,
     request,
+    verifyQuota,
     sleep: () => Promise.resolve(),
   });
   assert.equal(result.sourceRetired, true);
   assert.equal(ledger.size, 1);
+  return result;
+}
+test('dos organizaciones recorren carga, ingesta, publicación, consulta, cita y retiro', async () => {
+  const result = await simulate(false);
+  assert.equal(result.quota, undefined);
+});
+test('otra clave obtiene 429 mientras la original puede reintentar con un único consumo', async () => {
+  const { quota } = await simulate(true);
+  assert.deepEqual(quota, {
+    limit: 1,
+    before: 0,
+    newKeyHttp: 429,
+    replayHttp: 200,
+    requestsAfterReplay: 1,
+    inputTokens: 0,
+    outputTokens: 0,
+    microUsd: 0,
+  });
 });

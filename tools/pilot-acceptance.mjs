@@ -15,7 +15,15 @@ function requireCheck(valid, message) {
   if (!valid) throw new Error(message);
 }
 
-export async function exercise({ tokenA, tokenB, baseA, baseB, request = fetch, sleep = pause }) {
+export async function exercise({
+  tokenA,
+  tokenB,
+  baseA,
+  baseB,
+  request = fetch,
+  sleep = pause,
+  verifyQuota = false,
+}) {
   requireCheck(tokenA && tokenB && tokenA !== tokenB, 'Faltan dos tokens distintos.');
   requireCheck(
     [baseA, baseB].every(
@@ -46,7 +54,7 @@ export async function exercise({ tokenA, tokenB, baseA, baseB, request = fetch, 
         expected +
         ').',
     );
-    return expected >= 400 ? null : reply.json();
+    return expected < 400 || expected === 429 ? reply.json() : null;
   }
   const health = await api('/api/health');
   requireCheck(
@@ -132,9 +140,25 @@ export async function exercise({ tokenA, tokenB, baseA, baseB, request = fetch, 
     const askId = randomUUID(),
       ask = () => api(route(baseA, 'questions'), tokenA, 'POST', question, askId);
     const usage = () => api('/api/v1/usage', tokenA);
-    const before = await usage(),
-      answer = await ask(),
-      repeat = await ask(),
+    const before = await usage();
+    if (verifyQuota)
+      requireCheck(before.requests === 0, 'La organización del ensayo requiere un contador nuevo.');
+    const answer = await ask();
+    if (verifyQuota) {
+      const next = await api(
+        route(baseA, 'questions'),
+        tokenA,
+        'POST',
+        question,
+        randomUUID(),
+        429,
+      );
+      requireCheck(
+        next.error === 'quota_or_policy_changed',
+        'La respuesta 429 no provino de la reserva de cuota.',
+      );
+    }
+    const repeat = await ask(),
       after = await usage();
     requireCheck(
       answer.status === 'answered' &&
@@ -193,7 +217,19 @@ export async function exercise({ tokenA, tokenB, baseA, baseB, request = fetch, 
       (await usage()).requests === after.requests,
       'El retiro provocó un cargo adicional al reintentar.',
     );
-    return { phase: 'testing', revisionId: published.revisionId, sourceRetired: true };
+    const result = { phase: 'testing', revisionId: published.revisionId, sourceRetired: true };
+    if (verifyQuota)
+      result.quota = {
+        limit: 1,
+        before: before.requests,
+        newKeyHttp: 429,
+        replayHttp: 200,
+        requestsAfterReplay: after.requests,
+        inputTokens: after.inputTokens,
+        outputTokens: after.outputTokens,
+        microUsd: after.microUsd,
+      };
+    return result;
   } finally {
     if (!retired) await remove();
   }
