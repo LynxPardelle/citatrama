@@ -2,6 +2,14 @@
 
 El operador de CitaTrama puede asociar un sujeto Cognito existente a una organización y una base del mismo ambiente con Node.js 24 y AWS CLI v2. El rol `admin` administra y publica fuentes de esa base. El rol `reader` consulta sus revisiones publicadas. El permiso para leer el consumo de la organización se solicita por separado con `--usage-admin`.
 
+## Invitar a la primera persona
+
+1. Confirma la dirección de correo, la organización, el identificador de la base y el rol acordados con la persona. En CloudFormation, abre `citatrama-production` en `us-east-1` y copia la salida `UserPoolId`. Para un ensayo, selecciona el stack del ambiente correspondiente.
+2. En ese directorio de Cognito, busca la dirección exacta. Si ya existe una cuenta habilitada, usa su atributo `sub`. Para una cuenta nueva, selecciona **Crear usuario**, utiliza el correo acordado como nombre de usuario y elige enviar la invitación por correo con una contraseña temporal generada por Cognito. Copia el atributo `sub` de la cuenta creada.
+3. Asigna el acceso con la CLI que se describe a continuación. Facilita a la persona la dirección del sitio y el identificador de su base por el canal acordado. En el primer acceso, Cognito le pedirá que establezca su propia contraseña.
+
+## Asignar el acceso a la base
+
 La CLI recibe el `sub` de Cognito. Obtén ese UUID del registro autorizado del usuario en el pool del ambiente. Usa la cuenta AWS acordada y el ID estable de organización y base. Este ejemplo utiliza identificadores sintéticos y sólo solicita una vista previa.
 
 ```powershell

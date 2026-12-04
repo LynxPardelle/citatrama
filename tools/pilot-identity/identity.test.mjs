@@ -5,6 +5,18 @@ import { createHash } from 'node:crypto';
 import { runPilot, recordsFor, createFixtureUser } from './runner.mjs';
 import { oauthToken } from './oauth.mjs';
 
+test('el modo de cuota limita sólo la organización efímera A', async () => {
+  const limits=[];
+  const result=await runPilot({
+    create: async user=>user.baseId, password:async()=>{},
+    grant: async user=>limits.push(recordsFor(user).find(r=>r.sk==='POLICY').maxRequests),
+    cleanRecords:async()=>{},cleanUser:async()=>{},token:async user=>user.baseId,
+    exercise:async options=>({verified:options.verifyQuota}),
+  },{verifyQuota:true});
+  assert.deepEqual(limits,[1,30]);
+  assert.equal(result.verified,true);
+});
+
 test('un fallo después del alta de la segunda identidad limpia sólo perfiles sintéticos creados', async () => {
   const created = [],
     removed = [],

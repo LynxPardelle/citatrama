@@ -34,7 +34,7 @@ export function recordsFor(user) {
       version: 'qa-1',
       mode: 'extractive',
       dailyIngestionBytes: 65536,
-      maxRequests: 30,
+      maxRequests: user.verifyQuota ? 1 : 30,
       dailyInputTokens: 0,
       dailyOutputTokens: 0,
       dailyMicroUsd: 0,
@@ -45,13 +45,14 @@ export function recordsFor(user) {
     },
   ];
 }
-export async function runPilot(io) {
+export async function runPilot(io, { verifyQuota = false } = {}) {
   const runId = randomUUID(),
     users = [];
   let step = 'alta';
   try {
     for (const side of ['a', 'b']) {
       const u = createFixtureUser(side, runId);
+      u.verifyQuota = verifyQuota && side === 'a';
       // In case of a lost CreateUser response, cleanup checks the random run marker in Cognito.
       users.push(u);
       try {
@@ -69,7 +70,13 @@ export async function runPilot(io) {
     const tokenA = await io.token(a),
       tokenB = await io.token(b);
     step = 'recorrido funcional';
-    const result = await io.exercise({ baseA: a.baseId, baseB: b.baseId, tokenA, tokenB });
+    const result = await io.exercise({
+      baseA: a.baseId,
+      baseB: b.baseId,
+      tokenA,
+      tokenB,
+      verifyQuota,
+    });
     return { ...result, runId, tenantId: a.tenantId, knowledgeBaseId: a.baseId };
   } catch (error) {
     throw new Error('Falló ' + step + ' en ensayo ' + runId + ' (' + safeName(error) + ').');
