@@ -11,4 +11,5 @@ test('only environment branches map to deployment stages',()=>{
 test('a wrong lane or a shared stack is rejected',()=>{
  const wrong=structuredClone(baseline);wrong.production.branch='development';assert.throws(()=>validateEnvironments(wrong));
  const shared=structuredClone(baseline);shared.testing.stackName=shared.development.stackName;assert.throws(()=>validateEnvironments(shared));
+ const alias=structuredClone(baseline);alias.testing.host=alias.production.host;assert.throws(()=>validateEnvironments(alias));
 });
