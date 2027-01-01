@@ -45,3 +45,11 @@ Las reglas remotas y los ambientes están activos. CI automático por push pasó
 Las promociones requieren resultados de eventos genuinos push/pull_request/pull_request_target del commit correspondiente. Una ejecución workflow_dispatch permite revisar CI, pero no sustituye un check obligatorio de PR. Ante un evento pendiente, conservar las reglas y verificar la asociación del check con la revisión actual antes de fusionar.
 
 [Evaluación de checks obligatorios](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#checks-from-some-workflow-jobs-are-not-evaluated).
+
+## Ventanas de pruebas con SQS
+
+El lector de IngestionQueue queda pausado en development. En testing y production se mantiene activo. Los objetos y mensajes siguen sujetos a las políticas de retención, por lo que debe abrirse la ventana antes de cargar datos.
+
+1. Confirmar el ambiente, la cuenta y la región. Obtener la cola del stack y verificar en Lambda que el origen SQS y la función correspondan al mismo ambiente.
+2. Antes de la prueba, habilitar temporalmente esa asociación en la consola de Lambda. Esperar a que su estado sea Enabled y probar con datos sintéticos.
+3. Al terminar, bloquear nuevas cargas de prueba y verificar que no haya mensajes pendientes, en vuelo o con retraso ni fallos por resolver en la cola de mensajes fallidos. Deshabilitar la asociación y comprobar el estado Disabled. No esperar al siguiente despliegue para restaurarlo porque CloudFormation puede omitir recursos sin cambios.

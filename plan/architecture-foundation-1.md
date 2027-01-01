@@ -129,3 +129,7 @@ Evidencia: [verificación](../docs/VERIFICACION.md), [ensayo de dos organizacion
 - [ADR](../docs/architecture/adr/0001-recuperacion-por-revision.md)
 - [Lambda y SQS](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html)
 - [Transacciones de DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html)
+
+## 9. Comprobación de ingesta por ambiente
+
+El 1 de enero de 2027 pasaron las 42 pruebas locales de Node.js y cfn-lint para la plantilla principal y sus tres plantillas anidadas. La configuración pausa el lector SQS de ingesta en development y conserva el procesamiento continuo en testing y production. La validación local no certifica el estado de una cola desplegada. El [procedimiento de promoción](../docs/promocion.md) describe la ventana de pruebas.

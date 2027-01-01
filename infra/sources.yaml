@@ -2,6 +2,9 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Registro de fuentes, publicación e ingesta privada por ambiente
 Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [development, testing, production]
   ApiId:
     Type: String
   TableName:
@@ -12,6 +15,9 @@ Parameters:
     Type: String
   JwtAudience:
     Type: String
+
+Conditions:
+  IsDevelopment: !Equals [!Ref Stage, development]
 
 Globals:
   Function:
@@ -233,6 +239,7 @@ Resources:
         Documents:
           Type: SQS
           Properties:
+            Enabled: !If [IsDevelopment, false, true]
             Queue: !GetAtt IngestionQueue.Arn
             BatchSize: 2
             FunctionResponseTypes: [ReportBatchItemFailures]

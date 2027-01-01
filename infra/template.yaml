@@ -93,6 +93,7 @@ Resources:
     Properties:
       Location: sources.yaml
       Parameters:
+        Stage: !Ref Stage
         ApiId: !Ref HealthApi
         TableName: !Ref KnowledgeTable
         BucketName: !Ref SourcesBucket
